@@ -6,6 +6,7 @@ from typing import Dict, List, Optional
 from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import PlainTextResponse
 
+from lead_triage.agent import AgentProvider, agent_router
 from lead_triage.classifier import (
     LeadClassifierProtocol,
     MockLeadClassifier,
@@ -21,6 +22,7 @@ def create_app(
     settings: Optional[Settings] = None,
     classifier: Optional[LeadClassifierProtocol] = None,
     repository: Optional[LeadRepository] = None,
+    agent_provider: Optional[AgentProvider] = None,
 ) -> FastAPI:
     cfg = settings or Settings.from_env()
     repo = repository or LeadRepository(cfg.db_path)
@@ -109,6 +111,7 @@ def create_app(
             headers={"Content-Disposition": "attachment; filename=leads.csv"},
         )
 
+    app.include_router(agent_router(cfg, agent_provider))
     return app
 
 
