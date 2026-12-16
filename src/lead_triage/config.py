@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -28,6 +29,12 @@ class Settings:
     telegram_chat_id: str = ""
     crm_webhook_url: str = ""
 
+    agent_token: str = ""
+    agent_intake_token: str = ""
+    agent_intake_tenant_tokens: dict[str, str] = field(default_factory=dict)
+    agent_db_path: Path = Path("data/agent.sqlite3")
+    agent_tenant_tokens: dict[str, str] = field(default_factory=dict)
+
     @property
     def has_telegram(self) -> bool:
         return bool(self.telegram_bot_token.strip() and self.telegram_chat_id.strip())
@@ -47,5 +54,10 @@ class Settings:
             db_path=Path(os.getenv("DB_PATH", "data/leads.sqlite3")),
             telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", "").strip(),
             telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID", "").strip(),
+            agent_intake_token=os.getenv("AGENT_INTAKE_TOKEN", "").strip(),
+            agent_intake_tenant_tokens=json.loads(os.getenv("AGENT_INTAKE_TENANT_TOKENS", "{}") or "{}"),
+            agent_token=os.getenv("AGENT_TOKEN", "").strip(),
+            agent_db_path=Path(os.getenv("AGENT_DB_PATH", "data/agent.sqlite3")),
+            agent_tenant_tokens=json.loads(os.getenv("AGENT_TENANT_TOKENS", "{}") or "{}"),
             crm_webhook_url=os.getenv("CRM_WEBHOOK_URL", "").strip(),
         )
