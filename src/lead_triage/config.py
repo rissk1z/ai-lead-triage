@@ -32,6 +32,7 @@ class Settings:
     agent_token: str = ""
     agent_intake_token: str = ""
     agent_intake_tenant_tokens: dict[str, str] = field(default_factory=dict)
+    agent_database_url: str = field(default="", repr=False)
     agent_db_path: Path = Path("data/agent.sqlite3")
     agent_tenant_tokens: dict[str, str] = field(default_factory=dict)
 
@@ -57,6 +58,7 @@ class Settings:
             agent_intake_token=os.getenv("AGENT_INTAKE_TOKEN", "").strip(),
             agent_intake_tenant_tokens=json.loads(os.getenv("AGENT_INTAKE_TENANT_TOKENS", "{}") or "{}"),
             agent_token=os.getenv("AGENT_TOKEN", "").strip(),
+            agent_database_url=os.getenv("AGENT_DATABASE_URL", "").strip(),
             agent_db_path=Path(os.getenv("AGENT_DB_PATH", "data/agent.sqlite3")),
             agent_tenant_tokens=json.loads(os.getenv("AGENT_TENANT_TOKENS", "{}") or "{}"),
             crm_webhook_url=os.getenv("CRM_WEBHOOK_URL", "").strip(),
