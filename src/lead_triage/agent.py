@@ -58,6 +58,8 @@ def dump(value: Any) -> str:
 
 
 class AgentStore:
+    order_column = "rowid"
+
     def __init__(self, path: Path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -81,7 +83,7 @@ class AgentStore:
             """)
 
     @contextmanager
-    def db(self, write: bool = False):
+    def db(self, write: bool = False, *, tenant: Optional[str] = None):
         conn = sqlite3.connect(str(self.path), timeout=5)
         conn.row_factory = sqlite3.Row
         try:
@@ -95,7 +97,7 @@ class AgentStore:
     @staticmethod
     def public(row):
         result = dict(row)
-        for key in ("tenant", "fingerprint", "expected_version", "contact_key"):
+        for key in ("tenant", "fingerprint", "expected_version", "contact_key", "sequence_id"):
             result.pop(key, None)
         result["lead"] = json.loads(result.pop("payload"))
         return result
@@ -142,7 +144,7 @@ class AgentStore:
             return self.public(row) if row else None
 
     def stage(self, tenant, item, plan, observed_version):
-        with self.db(write=True) as conn:
+        with self.db(write=True, tenant=tenant) as conn:
             row = self.find_event(conn, tenant, item)
             if row:
                 return self.public(row)
@@ -184,8 +186,8 @@ class AgentStore:
 
     def list(self, tenant, leads: bool, limit: int):
         with self.db() as conn:
-            query = ("SELECT * FROM agent_leads WHERE tenant=? ORDER BY rowid DESC LIMIT ?" if leads else
-                     "SELECT * FROM agent_proposals WHERE tenant=? ORDER BY rowid DESC LIMIT ?")
+            query = (f"SELECT * FROM agent_leads WHERE tenant=? ORDER BY {self.order_column} DESC LIMIT ?" if leads else
+                     f"SELECT * FROM agent_proposals WHERE tenant=? ORDER BY {self.order_column} DESC LIMIT ?")
             return [self.public(row) for row in conn.execute(query, (tenant, limit))]
 
     def history(self, tenant, lead_id, limit, offset):
@@ -197,14 +199,14 @@ class AgentStore:
             # lead projection separate from complete, paginated intake history.
             rows = conn.execute(
                 "SELECT * FROM agent_proposals WHERE tenant=? AND result_lead_id=? "
-                "AND status='approved' ORDER BY rowid DESC LIMIT ? OFFSET ?",
+                f"AND status='approved' ORDER BY {self.order_column} DESC LIMIT ? OFFSET ?",
                 (tenant, lead_id, limit, offset),
             )
             return [self.public(row) for row in rows]
 
     def decide(self, tenant, proposal_id, decision):
         desired = "approved" if decision == "approve" else "rejected"
-        with self.db(write=True) as conn:
+        with self.db(write=True, tenant=tenant) as conn:
             row = self.get_row(conn, tenant, proposal_id)
             if row["status"] == desired:
                 return self.public(row)
@@ -381,7 +383,11 @@ def agent_router(cfg: Settings, provider: Optional[AgentProvider] = None):
         raise ValueError("An intake token requires a reviewer token for the same tenant")
     if set(tokens.values()) & set(intake_tokens.values()):
         raise ValueError("Agent intake and reviewer tokens must not overlap")
-    store = AgentStore(cfg.agent_db_path) if tokens else None
+    if tokens and cfg.agent_database_url:
+        from lead_triage.postgres import PostgresAgentStore
+        store = PostgresAgentStore(cfg.agent_database_url)
+    else:
+        store = AgentStore(cfg.agent_db_path) if tokens else None
     llm = provider if provider is not None else (MockAgentProvider() if cfg.use_mock_llm else OpenAIProvider(cfg))
 
     def resolve(authorization, allow_intake):
