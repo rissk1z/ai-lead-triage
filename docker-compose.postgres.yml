@@ -1,0 +1,32 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: lead_triage_demo
+      POSTGRES_USER: lead_triage_demo
+      POSTGRES_PASSWORD: local-demo-only
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lead_triage_demo -d lead_triage_demo"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - agent-db:/var/lib/postgresql/data
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      AGENT_DATABASE_URL: postgresql+psycopg://lead_triage_demo:local-demo-only@db/lead_triage_demo
+      USE_MOCK_LLM: "true"
+      AGENT_TOKEN: local-demo-reviewer
+      AGENT_INTAKE_TOKEN: local-demo-intake
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - legacy-data:/app/data
+    command: ["sh", "-ec", "python -m alembic upgrade head && exec uvicorn lead_triage.api:app --host 0.0.0.0 --port 8000"]
+volumes:
+  agent-db:
+  legacy-data:

@@ -96,3 +96,42 @@ docker compose up --build
 ```bash
 pytest -v
 ```
+
+## PostgreSQL review workflow (optional)
+
+The default/demo remains SQLite. PostgreSQL replaces **only the separate
+`/agent/*` review store** when `AGENT_DATABASE_URL` is set. The original
+webhook/list/statistics/CSV endpoints still use `DB_PATH` (SQLite).
+Existing SQLite data is not transferred; PostgreSQL starts empty.
+
+Run a local demo on loopback with Docker Compose (no LLM/API keys needed):
+
+```bash
+docker compose -f docker-compose.postgres.yml up --build
+```
+
+Open <http://127.0.0.1:8000/docs>. For `POST /agent/intake`, use the
+`Authorization: Bearer local-demo-intake` header and a lead with a new
+`delivery_id`. Approve its proposal with
+`Authorization: Bearer local-demo-reviewer`. Both credentials are
+deliberately public **local-demo** values; never deploy them unchanged.
+Do not expose these Compose files publicly or expose the unauthenticated
+legacy list/stats/CSV routes without access control.
+
+Without Docker, install `pip install -e ".[dev,postgres]"`, export a
+`postgresql+psycopg://` URL as `AGENT_DATABASE_URL`, set separate local
+reviewer and intake tokens, run `python -m alembic upgrade head`, and start
+`uvicorn lead_triage.api:app`. Enable mock mode with `USE_MOCK_LLM=true`.
+Run migrations as a single deployment step before starting API processes.
+Use an application database account with only required permissions in
+non-demo environments.
+
+For integration tests, point `TEST_POSTGRES_URL` at a disposable database
+using the same URL scheme. The test role needs permission to create schemas;
+the suite installs migrations in unique temporary schemas and removes only
+those schemas. Run `pytest -v tests/test_postgres_integration.py`.
+Without the variable, PostgreSQL tests skip and SQLite tests continue to work.
+
+PostgreSQL transactions serialize writes for a tenant, enforce unique
+delivery IDs and contacts, and store historical approval snapshots.
+A stale competing decision conflicts without altering the approved history.
